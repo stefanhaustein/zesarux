@@ -515,7 +515,7 @@ void esxdos_handler_call_f_stat(void)
 
 	puntero++;
 
-	if (esxdos_handler_get_attr_etc(fullpath,puntero_atrib,&atributos)) {
+	if (esxdos_handler_get_attr_etc(fullpath,puntero,&atributos)) {
 		/*
 		; Exit (failure):
 ; Fc=1
@@ -583,6 +583,7 @@ void esxdos_handler_call_f_open(void)
 
 	//Si se abre archivo para lectura
 	int escritura=1;
+	int open_if_exists_else_create=0;
 
 	//Si debe escribir cabecera PLUS3DOS
 	if ( (modo_abrir&ESXDOS_RST8_FA_USE_HEADER)==ESXDOS_RST8_FA_USE_HEADER) {
@@ -601,62 +602,44 @@ void esxdos_handler_call_f_open(void)
 				escritura=0;
 			break;
 
+			case ESXDOS_RST8_FA_WRITE:
 			case ESXDOS_RST8_FA_READ|ESXDOS_RST8_FA_WRITE:
-				strcpy(fopen_mode,"wb");
+				strcpy(fopen_mode,"r+b");
 			break;
 
 			case ESXDOS_RST8_FA_CREAT_NOEXIST|ESXDOS_RST8_FA_WRITE:
-				strcpy(fopen_mode,"wb");
+			case ESXDOS_RST8_FA_READ|ESXDOS_RST8_FA_WRITE|ESXDOS_RST8_FA_CREAT_NOEXIST:
+				strcpy(fopen_mode,"w+b");
 			break;
 
 			case ESXDOS_RST8_FA_OPEN_CREAT|ESXDOS_RST8_FA_WRITE:
-				strcpy(fopen_mode,"wb");
+			case ESXDOS_RST8_FA_READ|ESXDOS_RST8_FA_WRITE|ESXDOS_RST8_FA_OPEN_CREAT:
+				strcpy(fopen_mode,"r+b");
+				open_if_exists_else_create=1;
 			break;
-
-			/*
-			#define ESXDOS_RST8_FA_CREAT_NOEXIST 0x04
-// create if does not exist, else error
-
-#define ESXDOS_RST8_FA_OPEN_CREAT  0x08
-			*/
 
 			case ESXDOS_RST8_FA_CREATE_TRUNC:
-				//significa ESXDOS_MODE_CREAT_TRUNC :  create or replace an existing file; fp = 0
-				strcpy(fopen_mode,"wb");
-			break;
-
-/*
-Debug: ESXDOS handler: FA_WRITE|
-Debug: ESXDOS handler: FA_OPEN_CREAT|
-Debug: ESXDOS handler: FA_CREAT_NOEXIST|
-
-Esto se usa en NextDaw, es open+truncate
-*/
 			case ESXDOS_RST8_FA_WRITE|ESXDOS_RST8_FA_OPEN_CREAT|ESXDOS_RST8_FA_CREAT_NOEXIST:
-				strcpy(fopen_mode,"wb");
+			case ESXDOS_RST8_FA_READ|ESXDOS_RST8_FA_WRITE|ESXDOS_RST8_FA_OPEN_CREAT|ESXDOS_RST8_FA_CREAT_NOEXIST:
+				//significa ESXDOS_MODE_CREAT_TRUNC :  create or replace an existing file; fp = 0
+				strcpy(fopen_mode,"w+b");
 			break;
-
-            //Usado en SE Basic
-            case ESXDOS_RST8_FA_READ|ESXDOS_RST8_FA_WRITE|ESXDOS_RST8_FA_OPEN_CREAT:
-				strcpy(fopen_mode,"wb");
-			break;
-
-			//case FA_WRITE|FA_CREAT_NOEXIST|FA_USE_HEADER
 
 			default:
 
 				DBG_PRINT_ESXDOS_HANDLER VERBOSE_DEBUG,"ESXDOS handler: Unsupported fopen mode: %02XH",reg_b);
 				esxdos_handler_error_carry(ESXDOS_ERROR_EIO);
+				esxdos_handler_old_return_call();
 				return;
 			break;
 	}
 
     //Ver si read only
-    //Se comprueba si fopen_mode es "wb"
     if (esxdos_handler_readonly.v) {
-        if (!strcmp(fopen_mode,"wb")) {
+        if (escritura) {
             debug_printf(VERBOSE_DEBUG,"ESXDOS handler: Device is open read only");
             esxdos_handler_error_carry(ESXDOS_ERROR_ERDONLY);
+            esxdos_handler_old_return_call();
             return;
         }
     }
@@ -703,13 +686,17 @@ Esto se usa en NextDaw, es open+truncate
 
 
 	//Ver tipos de apertura que dan error si existe
-	if ( modo_abrir==(ESXDOS_RST8_FA_CREAT_NOEXIST | ESXDOS_RST8_FA_WRITE))  {
+	if ( (modo_abrir & (ESXDOS_RST8_FA_OPEN_CREAT | ESXDOS_RST8_FA_CREAT_NOEXIST)) == ESXDOS_RST8_FA_CREAT_NOEXIST )  {
 		if (si_existe_archivo(fullpath)) {
-			DBG_PRINT_ESXDOS_HANDLER VERBOSE_DEBUG,"ESXDOS handler: file exists and using mode FA_CREAT_NOEXIST|ESXDOS_RST8_FA_WRITE. Error");
+			DBG_PRINT_ESXDOS_HANDLER VERBOSE_DEBUG,"ESXDOS handler: file exists and using mode FA_CREAT_NOEXIST. Error");
 			esxdos_handler_error_carry(ESXDOS_ERROR_EEXIST);
 			esxdos_handler_old_return_call();
 			return;
 		}
+	}
+
+	if (open_if_exists_else_create && !si_existe_archivo(fullpath)) {
+		strcpy(fopen_mode,"w+b");
 	}
 
 
@@ -856,6 +843,8 @@ void esxdos_handler_call_f_read(void)
 
 		DBG_PRINT_ESXDOS_HANDLER VERBOSE_DEBUG,"ESXDOS handler: esxdos_handler_call_f_read. Unix file handle: %p",esxdos_fopen_files[file_handler].esxdos_last_open_file_handler_unix);
 
+		fseek(esxdos_fopen_files[file_handler].esxdos_last_open_file_handler_unix, 0, SEEK_CUR);
+
 		while (bytes_a_leer && leidos) {
 			z80_byte byte_read;
 			leidos=fread(&byte_read,1,1,esxdos_fopen_files[file_handler].esxdos_last_open_file_handler_unix);
@@ -979,6 +968,40 @@ On return BCDE=current file pointer. FIXME-Should return bytes actually seeked
 	esxdos_handler_old_return_call();
 }
 
+void esxdos_handler_call_f_getpos(void)
+{
+	int file_handler=reg_a;
+
+	if (file_handler>=ESXDOS_MAX_OPEN_FILES) {
+		DBG_PRINT_ESXDOS_HANDLER VERBOSE_DEBUG,"ESXDOS handler: Error from esxdos_handler_call_f_getpos. Handler %d out of range",file_handler);
+		esxdos_handler_error_carry(ESXDOS_ERROR_EBADF);
+		esxdos_handler_old_return_call();
+		return;
+	}
+
+	if (esxdos_fopen_files[file_handler].open_file.v==0 || esxdos_fopen_files[file_handler].is_a_directory.v) {
+		DBG_PRINT_ESXDOS_HANDLER VERBOSE_DEBUG,"ESXDOS handler: Error from esxdos_handler_call_f_getpos. Invalid handler %d",file_handler);
+		esxdos_handler_error_carry(ESXDOS_ERROR_EBADF);
+		esxdos_handler_old_return_call();
+		return;
+	}
+
+	long offset=ftell(esxdos_fopen_files[file_handler].esxdos_last_open_file_handler_unix);
+	if (offset<0) {
+		esxdos_handler_error_carry(ESXDOS_ERROR_EIO);
+		esxdos_handler_old_return_call();
+		return;
+	}
+
+	reg_b=(offset>>24)&0xFF;
+	reg_c=(offset>>16)&0xFF;
+	reg_d=(offset>>8)&0xFF;
+	reg_e= offset & 0xFF;
+
+	esxdos_handler_no_error_uncarry();
+	esxdos_handler_old_return_call();
+}
+
 
 void esxdos_handler_call_f_write(void)
 {
@@ -1014,6 +1037,8 @@ void esxdos_handler_call_f_write(void)
 		;                                                                       // On return BC=number of bytes successfully
 		;                                                                       // written. File pointer is updated.
 		*/
+
+		fseek(esxdos_fopen_files[file_handler].esxdos_last_open_file_handler_unix, 0, SEEK_CUR);
 
 		if (esxdos_fopen_files[file_handler].tiene_plus3dos_header.v) {
 			//Escribir primero cabecera PLUS3DOS
@@ -1068,12 +1093,13 @@ Offset	Length	Description
 
 		while (bytes_a_escribir) {
 			byte_read=peek_byte_no_time((*registro_parametros_hl_ix)+total_leidos);
-			fwrite(&byte_read,1,1,esxdos_fopen_files[file_handler].esxdos_last_open_file_handler_unix);
+			if (fwrite(&byte_read,1,1,esxdos_fopen_files[file_handler].esxdos_last_open_file_handler_unix)!=1) break;
 			total_leidos++;
 			bytes_a_escribir--;
 
 		}
 
+		reg_bc=total_leidos;
 		esxdos_handler_no_error_uncarry();
 
 		DBG_PRINT_ESXDOS_HANDLER VERBOSE_DEBUG,"ESXDOS handler: Successfully esxdos_handler_call_f_write total bytes write: %d",total_leidos);
@@ -1310,6 +1336,42 @@ void esxdos_handler_call_f_mkdir(void)
 	esxdos_handler_no_error_uncarry();
 
 
+}
+
+void esxdos_handler_call_f_rmdir(void)
+{
+	char nombre_archivo[PATH_MAX];
+	char fullpath[PATH_MAX];
+	esxdos_handler_copy_hl_to_string(nombre_archivo);
+
+	if (MACHINE_IS_TBBLUE) esxdos_handler_change_backslashes(nombre_archivo);
+
+	esxdos_handler_pre_fileopen(nombre_archivo,fullpath);
+
+	DBG_PRINT_ESXDOS_HANDLER VERBOSE_DEBUG,"ESXDOS handler: rmdir: fullpath: %s",fullpath);
+
+	if (!si_existe_archivo(fullpath)) {
+		esxdos_handler_error_carry(ESXDOS_ERROR_ENOENT);
+		return;
+	}
+
+	if (esxdos_handler_readonly.v) {
+		debug_printf(VERBOSE_DEBUG,"ESXDOS handler: Device is open read only");
+		esxdos_handler_error_carry(ESXDOS_ERROR_ERDONLY);
+		return;
+	}
+
+	if (get_file_type_from_name(fullpath)!=2) {
+		esxdos_handler_error_carry(ESXDOS_ERROR_ENOTDIR);
+		return;
+	}
+
+	if (rmdir(fullpath)!=0) {
+		esxdos_handler_error_carry(ESXDOS_ERROR_ENOTEMPTY);
+		return;
+	}
+
+	esxdos_handler_no_error_uncarry();
 }
 
 void esxdos_handler_copy_string_to_hl(char *s)
@@ -1831,6 +1893,13 @@ if (esxdos_fopen_files[file_handler].open_file.v==0) {
 }
 
 
+	if (!esxdos_fopen_files[file_handler].is_a_directory.v &&
+		esxdos_fopen_files[file_handler].esxdos_last_open_file_handler_unix!=NULL) {
+		fflush(esxdos_fopen_files[file_handler].esxdos_last_open_file_handler_unix);
+		fstat(fileno(esxdos_fopen_files[file_handler].esxdos_last_open_file_handler_unix),
+			&esxdos_fopen_files[file_handler].last_file_buf_stat);
+	}
+
 	//TODO. segun file handler en A
 	poke_byte_no_time((*registro_parametros_hl_ix),0); //drive
 	poke_byte_no_time((*registro_parametros_hl_ix)+1,0); //device
@@ -2214,6 +2283,12 @@ eg for NextZXOS v1.94, DE=$0194 HL=language code:
 			esxdos_handler_new_return_call();
 		break;
 
+		case ESXDOS_RST8_F_GETPOS:
+			DBG_PRINT_ESXDOS_HANDLER VERBOSE_DEBUG,"ESXDOS handler: ESXDOS_RST8_F_GETPOS");
+			esxdos_handler_call_f_getpos();
+			esxdos_handler_new_return_call();
+		break;
+
 		case ESXDOS_RST8_F_GETCWD:
 			DBG_PRINT_ESXDOS_HANDLER VERBOSE_DEBUG,"ESXDOS handler: ESXDOS_RST8_F_GETCWD");
 			esxdos_handler_call_f_getcwd();
@@ -2232,6 +2307,13 @@ eg for NextZXOS v1.94, DE=$0194 HL=language code:
 			esxdos_handler_copy_hl_to_string(buffer_fichero);
 			DBG_PRINT_ESXDOS_HANDLER VERBOSE_DEBUG,"ESXDOS handler: ESXDOS_RST8_F_MKDIR: %s",buffer_fichero);
 			esxdos_handler_call_f_mkdir();
+			esxdos_handler_new_return_call();
+		break;
+
+		case ESXDOS_RST8_F_RMDIR:
+			esxdos_handler_copy_hl_to_string(buffer_fichero);
+			DBG_PRINT_ESXDOS_HANDLER VERBOSE_DEBUG,"ESXDOS handler: ESXDOS_RST8_F_RMDIR: %s",buffer_fichero);
+			esxdos_handler_call_f_rmdir();
 			esxdos_handler_new_return_call();
 		break;
 

@@ -112,6 +112,7 @@ FA_USE_HEADER   equ             %01000000                       ; Use +3DOS head
 #define ESXDOS_RST8_F_WRITE      0x9e
 
 #define ESXDOS_RST8_F_SEEK 0x9f
+#define ESXDOS_RST8_F_GETPOS 0xa0
 
 #define ESXDOS_RST8_F_FSTAT 0xa1
 
@@ -127,6 +128,7 @@ FA_USE_HEADER   equ             %01000000                       ; Use +3DOS head
 #define ESXDOS_RST8_F_CHDIR 0xa9
 
 #define ESXDOS_RST8_F_MKDIR 0xaa
+#define ESXDOS_RST8_F_RMDIR 0xab
 
 #define ESXDOS_RST8_F_STAT 0xac
 #define ESXDOS_RST8_F_UNLINK 0xad
