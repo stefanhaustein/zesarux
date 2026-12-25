@@ -135,6 +135,11 @@ extern z80_int tbblue_copper_get_pc(void);
 
 extern z80_byte tbblue_registers[];
 
+extern z80_byte tbblue_extended_keys_0;
+extern z80_byte tbblue_extended_keys_1;
+extern void tbblue_reset_extended_keys(void);
+extern void tbblue_extended_key_event(int tecla,int pressrelease);
+
 extern z80_byte tbblue_last_register;
 
 extern z80_byte tbblue_get_value_port(void);

@@ -3905,7 +3905,7 @@ void reset_debug_tbblue_sprite_visibility(void)
 
 void tbblue_reset_common(void)
 {
-
+    tbblue_reset_extended_keys();
 
     tbblue_registers[18]=8;
     tbblue_registers[19]=11;
@@ -5748,10 +5748,88 @@ Bit	Function
 
         break;
 
+        case 0xB0:
+            return tbblue_extended_keys_0;
+        break;
+
+        case 0xB1:
+            return tbblue_extended_keys_1;
+        break;
+
     }
 
 
     return tbblue_registers[registro];
+}
+
+z80_byte tbblue_extended_keys_0=0;
+z80_byte tbblue_extended_keys_1=0;
+
+void tbblue_reset_extended_keys(void)
+{
+    tbblue_extended_keys_0=0;
+    tbblue_extended_keys_1=0;
+}
+
+void tbblue_extended_key_event(int tecla,int pressrelease)
+{
+    z80_byte *reg=NULL;
+    z80_byte mask=0;
+
+    switch (tecla) {
+        case UTIL_KEY_RIGHT:
+            reg=&tbblue_extended_keys_0;
+            mask=0x01;
+        break;
+        case UTIL_KEY_LEFT:
+            reg=&tbblue_extended_keys_0;
+            mask=0x02;
+        break;
+        case UTIL_KEY_DOWN:
+            reg=&tbblue_extended_keys_0;
+            mask=0x04;
+        break;
+        case UTIL_KEY_UP:
+            reg=&tbblue_extended_keys_0;
+            mask=0x08;
+        break;
+        case UTIL_KEY_PERIOD:
+        case '.':
+            reg=&tbblue_extended_keys_0;
+            mask=0x10;
+        break;
+        case UTIL_KEY_COMMA:
+        case ',':
+            reg=&tbblue_extended_keys_0;
+            mask=0x20;
+        break;
+        case '"':
+            reg=&tbblue_extended_keys_0;
+            mask=0x40;
+        break;
+        case ';':
+            reg=&tbblue_extended_keys_0;
+            mask=0x80;
+        break;
+        case UTIL_KEY_CAPS_LOCK:
+            reg=&tbblue_extended_keys_1;
+            mask=0x02;
+        break;
+        case UTIL_KEY_ESC:
+            reg=&tbblue_extended_keys_1;
+            mask=0x20;
+        break;
+        case UTIL_KEY_BACKSPACE:
+        case UTIL_KEY_DEL:
+            reg=&tbblue_extended_keys_1;
+            mask=0x80;
+        break;
+        default:
+            return;
+    }
+
+    if (pressrelease) *reg |= mask;
+    else *reg &= (z80_byte)(~mask);
 }
 
 

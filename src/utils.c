@@ -4689,6 +4689,9 @@ void reset_keyboard_ports(void)
     //De QL
     for (i=0;i<8;i++) ql_keyboard_table[i]=255;
 
+    //De ZX Spectrum Next (NextREG 0xB0 / 0xB1)
+    tbblue_reset_extended_keys();
+
     //De pcw
     for (i=0;i<16;i++) pcw_keyboard_table[i]=255;
 
@@ -10165,6 +10168,11 @@ void util_set_reset_key_continue_after_zeng(enum util_teclas tecla,int pressrele
         if (tecla==UTIL_KEY_RIGHT) atmturbo2_cursor_event(1,pressrelease);
         if (tecla==UTIL_KEY_DOWN) atmturbo2_cursor_event(2,pressrelease);
         if (tecla==UTIL_KEY_UP) atmturbo2_cursor_event(3,pressrelease);
+    }
+
+    /* ZX Spectrum Next extended keyboard registers (NextREG 0xB0 / 0xB1). */
+    if (MACHINE_IS_TBBLUE) {
+        tbblue_extended_key_event(tecla,pressrelease);
     }
 
     switch (tecla) {
